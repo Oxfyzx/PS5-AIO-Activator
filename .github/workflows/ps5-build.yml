@@ -1,1 +1,56 @@
+name: PS5 ELF build
 
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout AIO source
+        uses: actions/checkout@v4
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 wget make
+
+      - name: Checkout PS5 Payload SDK
+        uses: actions/checkout@v4
+        with:
+          repository: ps5-payload-dev/sdk
+          ref: v0.50
+          path: sdk
+
+      - name: Build and install SDK
+        working-directory: sdk
+        run: |
+          make DESTDIR="${RUNNER_TEMP}/ps5-payload-sdk" clean install
+          echo "PS5_PAYLOAD_SDK=${RUNNER_TEMP}/ps5-payload-sdk" >> "$GITHUB_ENV"
+
+      - name: Build starter ELF
+        run: |
+          make clean
+          make
+
+      - name: Verify ELF exists
+        run: |
+          test -s PS5-AIO-Activator.elf
+          file PS5-AIO-Activator.elf
+          sha256sum PS5-AIO-Activator.elf > SHA256SUMS.txt
+
+      - name: Upload ELF artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS5-AIO-Activator-starter
+          path: |
+            PS5-AIO-Activator.elf
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
